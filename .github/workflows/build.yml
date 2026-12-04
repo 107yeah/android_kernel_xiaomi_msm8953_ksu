@@ -37,15 +37,25 @@ jobs:
 
       - name: Fetch ARM GNU toolchain 13.2 (same as the running kernel)
         run: |
+          set -x
           URL1="https://armkeil.blob.core.windows.net/developer/Files/downloads/gnu/13.2.rel1/binrel/arm-gnu-toolchain-13.2.rel1-x86_64-aarch64-none-linux-gnu.tar.xz"
           URL2="https://developer.arm.com/-/media/Files/downloads/gnu/13.2.rel1/binrel/arm-gnu-toolchain-13.2.rel1-x86_64-aarch64-none-linux-gnu.tar.xz"
           curl -fL --retry 4 -o tc.tar.xz "$URL1" || curl -fL --retry 4 -o tc.tar.xz "$URL2"
-          tar -xf tc.tar.xz
-          export TC="$PWD/arm-gnu-toolchain-13.2.rel1-x86_64-aarch64-none-linux-gnu"
-          test -x "$TC/bin/aarch64-none-linux-gnu-gcc"
-          "$TC/bin/aarch64-none-linux-gnu-gcc" --version | head -1
-          echo "TC=$TC" >> "$GITHUB_ENV"
-
+          ls -lh tc.tar.xz
+          xz -t tc.tar.xz
+          rm -rf "$RUNNER_TEMP/tc"
+          mkdir -p "$RUNNER_TEMP/tc"
+          tar -xf tc.tar.xz -C "$RUNNER_TEMP/tc"
+          ls -la "$RUNNER_TEMP/tc"
+          GCC="$(find "$RUNNER_TEMP/tc" -maxdepth 4 -name 'aarch64-none-linux-gnu-gcc' | head -n1)"
+          if [ -z "$GCC" ]; then
+            echo "toolchain compiler not found, tree:"
+            find "$RUNNER_TEMP/tc" -maxdepth 3
+            exit 1
+          fi
+          echo "TC=$(dirname "$GCC")" >> "$GITHUB_ENV"
+          "$GCC" --version | head -n1
+          
       - name: Integrate SukiSU-Nova
         run: |
           git clone --depth 1 --branch "${{ inputs.sukisu_ref }}" \
