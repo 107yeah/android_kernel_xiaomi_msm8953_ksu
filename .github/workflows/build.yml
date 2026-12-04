@@ -1,0 +1,75 @@
+name: Build SukiSU kernel for tiffany
+
+on:
+  workflow_dispatch:
+    inputs:
+      sukisu_ref:
+        description: "SukiSU-Nova branch or tag"
+        default: "builtin-new"
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 150
+
+    steps:
+      - name: Checkout kernel source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential flex libssl-dev \
+            libncurses-dev python3 git curl xz-utils zip device-tree-compiler
+
+      - name: Fetch ARM GNU toolchain 13.2 (same as the running kernel)
+        run: |
+          URL1="https://armkeil.blob.core.windows.net/developer/Files/downloads/gnu/13.2.rel1/binrel/arm-gnu-toolchain-13.2.rel1-x86_64-aarch64-none-linux-gnu.tar.xz"
+          URL2="https://developer.arm.com/-/media/Files/downloads/gnu/13.2.rel1/binrel/arm-gnu-toolchain-13.2.rel1-x86_64-aarch64-none-linux-gnu.tar.xz"
+          curl -fL --retry 4 -o tc.tar.xz "$URL1" || curl -fL --retry 4 -o tc.tar.xz "$URL2"
+          tar -xf tc.tar.xz
+          echo "$PWD/arm-gnu-toolchain-13.2.rel1-x86_64-aarch64-none-linux-gnu/bin" >> "$GITHUB_PATH"
+
+      - name: Integrate SukiSU-Nova
+        run: |
+          git clone --depth 1 --branch "${{ inputs.sukisu_ref }}" \
+            https://github.com/SukiSU-Nova/SukiSU-Nova.git KernelSU
+          rm -rf drivers/kernelsu
+          ln -sfn "$PWD/KernelSU/kernel" drivers/kernelsu
+          grep -q kernelsu drivers/Makefile || printf '\nobj-$(CONFIG_KSU) += kernelsu/\n' >> drivers/Makefile
+          grep -q 'drivers/kernelsu/Kconfig' drivers/Kconfig || \
+            sed -i '/endmenu/i source "drivers/kernelsu/Kconfig"' drivers/Kconfig
+          grep -n kernelsu drivers/Makefile drivers/Kconfig
+
+      - name: Configure
+        run: |
+          make ARCH=arm64 O=out lineage_tiffany_defconfig
+          ./scripts/config --file out/.config -e KSU
+          ./scripts/config --file out/.config -e KSU_TAMPER_SYSCALL_TABLE
+          ./scripts/config --file out/.config -e KSU_FEATURE_ADBROOT
+          ./scripts/config --file out/.config -d KSU_DEBUG
+          make ARCH=arm64 O=out olddefconfig
+          grep -E '^CONFIG_(KSU|KPM|KALLSYMS)' out/.config
+          grep -q '^CONFIG_KSU=y' out/.config
+          grep -q '^CONFIG_KSU_TAMPER_SYSCALL_TABLE=y' out/.config
+
+      - name: Build kernel
+        run: |
+          make ARCH=arm64 O=out -j"$(nproc)" \
+            CROSS_COMPILE=aarch64-none-linux-gnu- \
+            Image.gz-dtb
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tiffany-sukisu-kernel
+          path: |
+            out/arch/arm64/boot/Image.gz-dtb
+            out/.config
+          if-no-files-found: error
