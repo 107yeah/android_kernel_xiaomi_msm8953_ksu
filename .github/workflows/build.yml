@@ -25,8 +25,15 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y bc bison build-essential flex libssl-dev \
-            libncurses-dev python3 git curl xz-utils zip device-tree-compiler
+          sudo apt-get install -y binutils gcc g++ make bc bison flex \
+            libssl-dev libncurses-dev python3 git curl xz-utils zip device-tree-compiler
+
+      - name: Diagnose host toolchain
+        run: |
+          echo "PATH=$PATH"
+          which ld gcc cc || true
+          ld --version | head -1 || true
+          gcc --version | head -1 || true
 
       - name: Fetch ARM GNU toolchain 13.2 (same as the running kernel)
         run: |
@@ -34,7 +41,10 @@ jobs:
           URL2="https://developer.arm.com/-/media/Files/downloads/gnu/13.2.rel1/binrel/arm-gnu-toolchain-13.2.rel1-x86_64-aarch64-none-linux-gnu.tar.xz"
           curl -fL --retry 4 -o tc.tar.xz "$URL1" || curl -fL --retry 4 -o tc.tar.xz "$URL2"
           tar -xf tc.tar.xz
-          echo "$PWD/arm-gnu-toolchain-13.2.rel1-x86_64-aarch64-none-linux-gnu/bin" >> "$GITHUB_PATH"
+          export TC="$PWD/arm-gnu-toolchain-13.2.rel1-x86_64-aarch64-none-linux-gnu"
+          test -x "$TC/bin/aarch64-none-linux-gnu-gcc"
+          "$TC/bin/aarch64-none-linux-gnu-gcc" --version | head -1
+          echo "TC=$TC" >> "$GITHUB_ENV"
 
       - name: Integrate SukiSU-Nova
         run: |
@@ -49,20 +59,23 @@ jobs:
 
       - name: Configure
         run: |
-          make ARCH=arm64 O=out lineage_tiffany_defconfig
+          make ARCH=arm64 O=out HOSTCC=gcc \
+            CROSS_COMPILE="$TC/bin/aarch64-none-linux-gnu-" \
+            lineage_tiffany_defconfig
           ./scripts/config --file out/.config -e KSU
           ./scripts/config --file out/.config -e KSU_TAMPER_SYSCALL_TABLE
           ./scripts/config --file out/.config -e KSU_FEATURE_ADBROOT
           ./scripts/config --file out/.config -d KSU_DEBUG
-          make ARCH=arm64 O=out olddefconfig
+          make ARCH=arm64 O=out HOSTCC=gcc \
+            CROSS_COMPILE="$TC/bin/aarch64-none-linux-gnu-" olddefconfig
           grep -E '^CONFIG_(KSU|KPM|KALLSYMS)' out/.config
           grep -q '^CONFIG_KSU=y' out/.config
           grep -q '^CONFIG_KSU_TAMPER_SYSCALL_TABLE=y' out/.config
 
       - name: Build kernel
         run: |
-          make ARCH=arm64 O=out -j"$(nproc)" \
-            CROSS_COMPILE=aarch64-none-linux-gnu- \
+          make ARCH=arm64 O=out -j"$(nproc)" HOSTCC=gcc \
+            CROSS_COMPILE="$TC/bin/aarch64-none-linux-gnu-" \
             Image.gz-dtb
 
       - name: Upload artifact
