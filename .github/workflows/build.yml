@@ -25,29 +25,19 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --reinstall binutils
+          sudo apt-get install -y --reinstall binutils lld
           sudo apt-get install -y gcc g++ make bc bison flex \
             libssl-dev libncurses-dev python3 git curl xz-utils zip device-tree-compiler
-          if [ ! -e /usr/bin/ld ]; then
-            echo "creating missing /usr/bin/ld symlink"
-            sudo ln -s /usr/bin/x86_64-linux-gnu-ld /usr/bin/ld || true
-          fi
+          ld.lld --version
 
       - name: Host toolchain sanity check
         run: |
           set -x
-          echo "PATH=$PATH"
-          env | sort | grep -Ei '^(CC|CXX|LD|CFLAGS|CPP|AS|HOST)' || true
-          which -a gcc cc ld || true
-          gcc -print-prog-name=ld || true
-          ls -l /usr/bin/ld /usr/bin/x86_64-linux-gnu-ld 2>&1 || true
+          which -a gcc ld ld.lld || true
           printf 'int main(void){return 0;}\n' > /tmp/hello.c
-          if ! gcc /tmp/hello.c -o /tmp/hello; then
-            echo "=== HOST LINK FAILED ==="
-            gcc -v 2>&1 | tail -20
-            exit 1
-          fi
-          /tmp/hello && echo "HOST LINK OK"
+          gcc /tmp/hello.c -o /tmp/hello
+          gcc -fuse-ld=lld /tmp/hello.c -o /tmp/hello_lld
+          /tmp/hello && /tmp/hello_lld && echo "HOST LINK OK"
 
       - name: Fetch ARM GNU toolchain 13.2 (same as the running kernel)
         run: |
@@ -55,12 +45,10 @@ jobs:
           URL1="https://armkeil.blob.core.windows.net/developer/Files/downloads/gnu/13.2.rel1/binrel/arm-gnu-toolchain-13.2.rel1-x86_64-aarch64-none-linux-gnu.tar.xz"
           URL2="https://developer.arm.com/-/media/Files/downloads/gnu/13.2.rel1/binrel/arm-gnu-toolchain-13.2.rel1-x86_64-aarch64-none-linux-gnu.tar.xz"
           curl -fL --retry 4 -o tc.tar.xz "$URL1" || curl -fL --retry 4 -o tc.tar.xz "$URL2"
-          ls -lh tc.tar.xz
           xz -t tc.tar.xz
           rm -rf "$RUNNER_TEMP/tc"
           mkdir -p "$RUNNER_TEMP/tc"
           tar -xf tc.tar.xz -C "$RUNNER_TEMP/tc"
-          ls -la "$RUNNER_TEMP/tc"
           GCC="$(find "$RUNNER_TEMP/tc" -maxdepth 4 -name 'aarch64-none-linux-gnu-gcc' | head -n1)"
           if [ -z "$GCC" ]; then
             echo "toolchain compiler not found, tree:"
@@ -84,15 +72,15 @@ jobs:
       - name: Configure
         run: |
           export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
-          make ARCH=arm64 O=out HOSTCC=gcc \
-            CROSS_COMPILE="$TC/bin/aarch64-none-linux-gnu-" \
+          CC="$TC/bin/aarch64-none-linux-gnu-gcc"
+          make ARCH=arm64 O=out HOSTCC=gcc CROSS_COMPILE="$TC/bin/aarch64-none-linux-gnu-" CC="$CC" \
             lineage_tiffany_defconfig
           ./scripts/config --file out/.config -e KSU
           ./scripts/config --file out/.config -e KSU_TAMPER_SYSCALL_TABLE
           ./scripts/config --file out/.config -e KSU_FEATURE_ADBROOT
           ./scripts/config --file out/.config -d KSU_DEBUG
-          make ARCH=arm64 O=out HOSTCC=gcc \
-            CROSS_COMPILE="$TC/bin/aarch64-none-linux-gnu-" olddefconfig
+          make ARCH=arm64 O=out HOSTCC=gcc CROSS_COMPILE="$TC/bin/aarch64-none-linux-gnu-" CC="$CC" \
+            olddefconfig
           grep -E '^CONFIG_(KSU|KPM|KALLSYMS)' out/.config
           grep -q '^CONFIG_KSU=y' out/.config
           grep -q '^CONFIG_KSU_TAMPER_SYSCALL_TABLE=y' out/.config
@@ -102,6 +90,7 @@ jobs:
           export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
           make ARCH=arm64 O=out -j"$(nproc)" HOSTCC=gcc \
             CROSS_COMPILE="$TC/bin/aarch64-none-linux-gnu-" \
+            CC="$TC/bin/aarch64-none-linux-gnu-gcc" \
             Image.gz-dtb
 
       - name: Upload artifact
