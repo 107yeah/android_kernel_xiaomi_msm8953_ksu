@@ -81,8 +81,37 @@ jobs:
           sed -i '/ksu_handle_stat(&dfd, &filename, &flag);/d' fs/stat.c
           sed -i '/^extern int ksu_handle_faccessat/d' fs/open.c
           sed -i '/ksu_handle_faccessat(&dfd, &filename, &mode, NULL);/d' fs/open.c
-          echo "--- leftover legacy refs (expect none) ---"
-          grep -n "ksu_handle_\|ksu_execveat_hook" fs/exec.c fs/stat.c fs/open.c || echo "clean"
+          sed -i '/^extern bool ksu_vfs_read_hook/d' fs/read_write.c
+          sed -i '/^extern int ksu_handle_vfs_read/d' fs/read_write.c
+          sed -i '/if (unlikely(ksu_vfs_read_hook))/,+1d' fs/read_write.c
+          sed -i '/^extern bool ksu_input_hook/d' drivers/input/input.c
+          sed -i '/^extern int ksu_handle_input_handle_event/d' drivers/input/input.c
+          sed -i '/if (unlikely(ksu_input_hook))/,+1d' drivers/input/input.c
+          echo "--- leftover legacy refs (expect clean) ---"
+          grep -rn "ksu_handle_\|ksu_vfs_read_hook\|ksu_input_hook\|ksu_execveat_hook" \
+            fs kernel mm security drivers/input --include=*.c --include=*.h || echo "clean"
+
+      - name: Add legacy KSU stubs (safety net for leftover hooks)
+        run: |
+          cat > drivers/ksu_legacy_stubs.c <<'EOF'
+          #include <linux/types.h>
+
+          #ifdef CONFIG_KSU_TAMPER_SYSCALL_TABLE
+          __attribute__((weak)) bool ksu_input_hook = false;
+          __attribute__((weak)) bool ksu_vfs_read_hook = false;
+          __attribute__((weak)) bool ksu_execveat_hook = false;
+
+          __attribute__((weak)) int ksu_handle_input_handle_event(unsigned int *type,
+                  unsigned int *code, int *value) { return 0; }
+          __attribute__((weak)) int ksu_handle_vfs_read(void *a, void *b, void *c, void *d) { return 0; }
+          __attribute__((weak)) int ksu_handle_execveat(void *a, void *b, void *c, void *d, void *e) { return 0; }
+          __attribute__((weak)) int ksu_handle_execveat_sucompat(void *a, void *b, void *c, void *d, void *e) { return 0; }
+          __attribute__((weak)) int ksu_handle_stat(void *a, void *b, void *c) { return 0; }
+          __attribute__((weak)) int ksu_handle_faccessat(void *a, void *b, void *c, void *d) { return 0; }
+          #endif
+          EOF
+          grep -q 'ksu_legacy_stubs' drivers/Makefile || echo 'obj-y += ksu_legacy_stubs.o' >> drivers/Makefile
+          tail -3 drivers/Makefile
 
       - name: Configure
         run: |
