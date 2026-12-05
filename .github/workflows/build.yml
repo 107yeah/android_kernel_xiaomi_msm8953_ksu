@@ -55,7 +55,7 @@ jobs:
           fi
           echo "TC=$(dirname "$GCC")" >> "$GITHUB_ENV"
           "$GCC" --version | head -n1
-          
+
       - name: Integrate SukiSU-Nova
         run: |
           git clone --depth 1 --branch "${{ inputs.sukisu_ref }}" \
