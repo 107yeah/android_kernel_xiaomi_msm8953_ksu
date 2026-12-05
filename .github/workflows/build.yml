@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 150
 
     steps:
@@ -25,15 +25,29 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y binutils gcc g++ make bc bison flex \
+          sudo apt-get install -y --reinstall binutils
+          sudo apt-get install -y gcc g++ make bc bison flex \
             libssl-dev libncurses-dev python3 git curl xz-utils zip device-tree-compiler
+          if [ ! -e /usr/bin/ld ]; then
+            echo "creating missing /usr/bin/ld symlink"
+            sudo ln -s /usr/bin/x86_64-linux-gnu-ld /usr/bin/ld || true
+          fi
 
-      - name: Diagnose host toolchain
+      - name: Host toolchain sanity check
         run: |
+          set -x
           echo "PATH=$PATH"
-          which ld gcc cc || true
-          ld --version | head -1 || true
-          gcc --version | head -1 || true
+          env | sort | grep -Ei '^(CC|CXX|LD|CFLAGS|CPP|AS|HOST)' || true
+          which -a gcc cc ld || true
+          gcc -print-prog-name=ld || true
+          ls -l /usr/bin/ld /usr/bin/x86_64-linux-gnu-ld 2>&1 || true
+          printf 'int main(void){return 0;}\n' > /tmp/hello.c
+          if ! gcc /tmp/hello.c -o /tmp/hello; then
+            echo "=== HOST LINK FAILED ==="
+            gcc -v 2>&1 | tail -20
+            exit 1
+          fi
+          /tmp/hello && echo "HOST LINK OK"
 
       - name: Fetch ARM GNU toolchain 13.2 (same as the running kernel)
         run: |
@@ -69,6 +83,7 @@ jobs:
 
       - name: Configure
         run: |
+          export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
           make ARCH=arm64 O=out HOSTCC=gcc \
             CROSS_COMPILE="$TC/bin/aarch64-none-linux-gnu-" \
             lineage_tiffany_defconfig
@@ -84,6 +99,7 @@ jobs:
 
       - name: Build kernel
         run: |
+          export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
           make ARCH=arm64 O=out -j"$(nproc)" HOSTCC=gcc \
             CROSS_COMPILE="$TC/bin/aarch64-none-linux-gnu-" \
             Image.gz-dtb
