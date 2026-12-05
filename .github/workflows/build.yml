@@ -55,8 +55,11 @@ jobs:
             find "$RUNNER_TEMP/tc" -maxdepth 3
             exit 1
           fi
-          echo "TC=$(dirname "$GCC")" >> "$GITHUB_ENV"
-          "$GCC" --version | head -n1
+          TC="$(dirname "$(dirname "$GCC")")"
+          test -x "$TC/bin/aarch64-none-linux-gnu-gcc"
+          echo "TC=$TC" >> "$GITHUB_ENV"
+          echo "toolchain root: $TC"
+          "$TC/bin/aarch64-none-linux-gnu-gcc" --version | head -n1
 
       - name: Integrate SukiSU-Nova
         run: |
