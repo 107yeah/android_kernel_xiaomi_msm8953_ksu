@@ -29,8 +29,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y binutils gcc g++ make bc bison flex \
             libssl-dev libncurses-dev python3 git curl xz-utils zip \
-            device-tree-compiler lld libelf-dev cpio
-
+                       device-tree-compiler lld libelf-dev cpio \
+            binutils-aarch64-linux-gnu gcc-aarch64-linux-gnu
+          
       - name: Fetch Android clang r383902
         run: |
           curl -fL --retry 4 -o clang.tar.gz \
