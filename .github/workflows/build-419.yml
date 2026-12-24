@@ -1,0 +1,74 @@
+name: Build 4.19 kernel for tiffany
+
+on:
+  workflow_dispatch:
+    inputs:
+      kernel_branch:
+        description: "msm-4.19 branch"
+        default: "tiffany/audio"
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+
+    steps:
+      - name: Clone kernel source
+        run: |
+          git clone --depth 1 --branch "${{ inputs.kernel_branch }}" \
+            https://github.com/imren0x/msm-4.19.git kernel
+          cd kernel
+          git log --oneline -1
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y binutils gcc g++ make bc bison flex \
+            libssl-dev libncurses-dev python3 git curl xz-utils zip \
+            device-tree-compiler lld libelf-dev cpio
+
+      - name: Fetch Android clang r383902
+        run: |
+          curl -fL --retry 4 -o clang.tar.gz \
+            "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/tags/android-11.0.0_r48/clang-r383902.tar.gz"
+          mkdir -p "$RUNNER_TEMP/clang"
+          tar -xzf clang.tar.gz -C "$RUNNER_TEMP/clang"
+          echo "CLANG=$RUNNER_TEMP/clang" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/clang/bin/clang" --version | head -n1
+
+      - name: Configure
+        run: |
+          cd kernel
+          export PATH="$CLANG/bin:$PATH"
+          make O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- \
+            CROSS_COMPILE=aarch64-linux-gnu- vendor/msm8953-perf_defconfig
+          ARCH=arm64 scripts/kconfig/merge_config.sh -m -O out out/.config \
+            arch/arm64/configs/vendor/mi8953.config
+          ARCH=arm64 scripts/kconfig/merge_config.sh -O out out/.config \
+            arch/arm64/configs/vendor/personal.config
+          make O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- \
+            CROSS_COMPILE=aarch64-linux-gnu- olddefconfig
+          grep -E '^CONFIG_(MACH_XIAOMI_TIFFANY|CC_IS_CLANG|LOCALVERSION)=' out/.config
+
+      - name: Build kernel
+        run: |
+          cd kernel
+          export PATH="$CLANG/bin:$PATH"
+          make O=out ARCH=arm64 -j"$(nproc)" CC=clang \
+            CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- \
+            Image.gz-dtb
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tiffany-4.19-kernel
+          path: |
+            kernel/out/arch/arm64/boot/Image.gz-dtb
+            kernel/out/arch/arm64/boot/Image.gz
+            kernel/out/.config
+            kernel/out/System.map
+          if-no-files-found: warn
