@@ -49,8 +49,10 @@ jobs:
             CROSS_COMPILE=aarch64-linux-gnu- vendor/msm8953-perf_defconfig
           ARCH=arm64 scripts/kconfig/merge_config.sh -m -O out out/.config \
             arch/arm64/configs/vendor/mi8953.config
-          ARCH=arm64 scripts/kconfig/merge_config.sh -O out out/.config \
-            arch/arm64/configs/vendor/personal.config
+          if [ -f arch/arm64/configs/vendor/personal.config ]; then
+            ARCH=arm64 scripts/kconfig/merge_config.sh -O out out/.config \
+              arch/arm64/configs/vendor/personal.config
+          fi
           make O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- \
             CROSS_COMPILE=aarch64-linux-gnu- olddefconfig
           grep -E '^CONFIG_(MACH_XIAOMI_TIFFANY|CC_IS_CLANG|LOCALVERSION)=' out/.config
