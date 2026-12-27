@@ -54,9 +54,7 @@ jobs:
               arch/arm64/configs/vendor/personal.config
           fi
           ./scripts/config --file out/.config -e MACH_XIAOMI_TIFFANY
-          for m in ROSY YSL VINCE MIDO MARKW; do
-            ./scripts/config --file out/.config -d "MACH_XIAOMI_$m"
-          done
+          ./scripts/config --file out/.config -d MACH_XIAOMI_ROSY
           make O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- \
             CROSS_COMPILE=aarch64-linux-gnu- olddefconfig
           grep -E '^CONFIG_(MACH_XIAOMI_TIFFANY|CC_IS_CLANG|LOCALVERSION)=' out/.config
