@@ -45,6 +45,10 @@ jobs:
         run: |
           cd kernel
           export PATH="$CLANG/bin:$PATH"
+          ./scripts/config --file out/.config -e MACH_XIAOMI_TIFFANY
+          for m in ROSY YSL VINCE MIDO MARKW; do
+            ./scripts/config --file out/.config -d "MACH_XIAOMI_$m"
+          done
           make O=out ARCH=arm64 CC=clang CLANG_TRIPLE=aarch64-linux-gnu- \
             CROSS_COMPILE=aarch64-linux-gnu- vendor/msm8953-perf_defconfig
           ARCH=arm64 scripts/kconfig/merge_config.sh -m -O out out/.config \
