@@ -63,6 +63,9 @@ jobs:
         run: |
           cd kernel
           export PATH="$CLANG/bin:$PATH"
+           perl -0pi -e 's/rpm-regulator-ldoa23 \{\n\t\tpm8953_l22: regulator-l22/rpm-regulator-ldoa22 {\n\t\tpm8953_l22: regulator-l22/' \
+            arch/arm64/boot/dts/vendor/qcom/mi8953/common/regulator.dtsi
+          grep -n -A2 'pm8953_l22' arch/arm64/boot/dts/vendor/qcom/mi8953/common/regulator.dtsi | head -4
           make O=out ARCH=arm64 -j"$(nproc)" CC=clang \
             CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- \
             Image.gz-dtb
