@@ -5,7 +5,7 @@ on:
     inputs:
       kernel_branch:
         description: "msm-4.19 branch"
-        default: "tiffany/audio"
+        default: "mi8953/v2"
         required: false
 
 permissions:
@@ -20,7 +20,7 @@ jobs:
       - name: Clone kernel source
         run: |
           git clone --depth 1 --branch "${{ inputs.kernel_branch }}" \
-            https://github.com/imren0x/msm-4.19.git kernel
+              https://github.com/AmeMika/msm-4.19.git kernel
           cd kernel
           git log --oneline -1
 
