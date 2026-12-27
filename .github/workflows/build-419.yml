@@ -66,6 +66,7 @@ jobs:
            perl -0pi -e 's/rpm-regulator-ldoa23 \{\n\t\tpm8953_l22: regulator-l22/rpm-regulator-ldoa22 {\n\t\tpm8953_l22: regulator-l22/' \
             arch/arm64/boot/dts/vendor/qcom/mi8953/common/regulator.dtsi
           grep -n -A2 'pm8953_l22' arch/arm64/boot/dts/vendor/qcom/mi8953/common/regulator.dtsi | head -4
+          echo 'CiZmaXJtd2FyZSB7CglhbmRyb2lkIHsKCQlmc3RhYiB7CgkJCWNvbXBhdGlibGUgPSAiYW5kcm9pZCxmc3RhYiI7CgkJCXN5c3RlbSB7CgkJCQljb21wYXRpYmxlID0gImFuZHJvaWQsc3lzdGVtIjsKCQkJCWRldiA9ICIvZGV2L2Jsb2NrL3BsYXRmb3JtL3NvYy83ODI0OTAwLnNkaGNpL2J5LW5hbWUvc3lzdGVtIjsKCQkJCXR5cGUgPSAiZXh0NCI7CgkJCQltbnRfZmxhZ3MgPSAicm8sYmFycmllcj0xLGRpc2NhcmQiOwoJCQkJZnNtZ3JfZmxhZ3MgPSAid2FpdCI7CgkJCQlzdGF0dXMgPSAib2siOwoJCQl9OwoJCQl2ZW5kb3IgewoJCQkJY29tcGF0aWJsZSA9ICJhbmRyb2lkLHZlbmRvciI7CgkJCQlkZXYgPSAiL2Rldi9ibG9jay9wbGF0Zm9ybS9zb2MvNzgyNDkwMC5zZGhjaS9ieS1uYW1lL2N1c3QiOwoJCQkJdHlwZSA9ICJleHQ0IjsKCQkJCW1udF9mbGFncyA9ICJybyxiYXJyaWVyPTEsZGlzY2FyZCI7CgkJCQlmc21ncl9mbGFncyA9ICJ3YWl0IjsKCQkJCXN0YXR1cyA9ICJvayI7CgkJCX07CgkJfTsKCX07Cn07Cg==' | base64 -d >> arch/arm64/boot/dts/vendor/qcom/mi8953/tiffany/tiffany.dtsi
           make O=out ARCH=arm64 -j"$(nproc)" CC=clang \
             CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- \
             Image.gz-dtb
